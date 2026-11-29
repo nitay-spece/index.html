@@ -63,3 +63,34 @@ test('explanation request fails clearly without an API key', async () => {
   const body = await response.json();
   assert.equal(body.error.code, 'NO_API_KEY');
 });
+
+test('invalid tractate returns a structured 400 error', async () => {
+  const response = await fetch(baseUrl + '/api/daf?m=Unknown&d=2&a=a');
+  assert.equal(response.status, 400);
+  const body = await response.json();
+  assert.equal(body.error.code, 'BAD_INPUT');
+  assert.ok(body.error.requestId);
+});
+
+test('invalid image format returns a structured 400 error', async () => {
+  const response = await fetch(baseUrl + '/api/explain', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      m: 'Berakhot',
+      d: 2,
+      a: 'a',
+      image: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP'
+    })
+  });
+  assert.equal(response.status, 400);
+  const body = await response.json();
+  assert.equal(body.error.code, 'BAD_INPUT');
+});
+
+test('invalid daf page returns a structured 400 error', async () => {
+  const response = await fetch(baseUrl + '/api/daf?m=Berakhot&d=1&a=a');
+  assert.equal(response.status, 400);
+  const body = await response.json();
+  assert.equal(body.error.code, 'BAD_INPUT');
+});

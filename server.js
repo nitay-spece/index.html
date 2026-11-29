@@ -1,5 +1,6 @@
 const express = require('express');
 const path = require('path');
+require('dotenv').config();
 
 const KEY = process.env.ANTHROPIC_API_KEY;
 const MODEL = process.env.MODEL || 'claude-sonnet-5-5';
@@ -31,6 +32,7 @@ process.on('uncaughtException', e => log('proc', 'error', 'process', 'uncaughtEx
 const app = express();
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '6mb' }));
+app.disable('x-powered-by');
 app.use((q, s, n) => {
   q.id = Math.random().toString(36).slice(2, 8);
   log(q.id, 'info', 'http', q.method + ' ' + q.path);
@@ -138,8 +140,8 @@ app.post('/api/explain', W(async (q, s) => {
   const p = parse(q.body);
   const qs = String(q.body.questions || '').slice(0, 3000);
   const img = q.body.image;
-  if (!KEY) throw new AppErr('NO_API_KEY', 'config', 'חסר ANTHROPIC_API_KEY בשרת', 'הוסף את המשתנה בהגדרות האירוח והפעל מחדש', null, 500);
   if (img && !/^data:image\/(jpeg|png|webp);base64,/.test(img)) throw new AppErr('BAD_INPUT', 'validate', 'פורמט התמונה לא נתמך', 'השתמש ב-JPG, PNG או WEBP', null, 400);
+  if (!KEY) throw new AppErr('NO_API_KEY', 'config', 'חסר ANTHROPIC_API_KEY בשרת', 'הוסף את המשתנה בהגדרות האירוח והפעל מחדש', null, 500);
   const daf = await sefaria(p.ref, q.id);
   if (!qs && !img && EX.has(p.ref)) {
     log(q.id, 'info', 'cache', 'hit ' + p.ref);

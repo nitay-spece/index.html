@@ -20,6 +20,15 @@ npm start
 - `DEBUG=1` — מאפשר את `/api/debug`
 - `SEFARIA_VERSION` — גרסת ספריא (ברירת מחדל: `hebrew`)
 
+ניתן לשים משתנים בקובץ `.env` מקומי. אל תוסיפו `.env` ל-Git.
+
+## Docker
+
+```powershell
+docker build -t gemara-explain .
+docker run --rm -p 3000:3000 -e ANTHROPIC_API_KEY="$env:ANTHROPIC_API_KEY" gemara-explain
+```
+
 ## בדיקות
 
 ```powershell
