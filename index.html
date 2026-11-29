@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>מורה לגמרא</title>
+  <style>
+    :root { color-scheme: light; --ink:#20231f; --paper:#f7f3e8; --card:#fffdf7; --gold:#b88a44; --green:#24483a; --line:#ddd3bd; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; font-family:"Segoe UI",Tahoma,sans-serif; color:var(--ink); background:linear-gradient(145deg,#ede4cc,#faf8ef 55%,#e8dfc7); }
+    header { border-bottom:1px solid var(--line); background:rgba(255,253,247,.88); backdrop-filter:blur(10px); }
+    header div { max-width:1100px; margin:auto; padding:18px 24px; display:flex; align-items:center; justify-content:space-between; }
+    h1 { margin:0; font-family:Georgia,"Times New Roman",serif; font-size:28px; color:var(--green); }
+    main { max-width:1100px; margin:auto; padding:24px; display:grid; grid-template-columns:280px 1fr; gap:20px; }
+    .panel { background:var(--card); border:1px solid var(--line); border-radius:16px; box-shadow:0 12px 30px rgba(75,58,31,.08); }
+    .controls { padding:18px; height:max-content; position:sticky; top:20px; }
+    label { display:block; margin:12px 0 6px; font-weight:700; }
+    select,input,textarea,button { width:100%; font:inherit; }
+    select,input,textarea { border:1px solid var(--line); border-radius:9px; background:white; color:var(--ink); padding:11px 12px; }
+    textarea { min-height:100px; resize:vertical; }
+    .row { display:grid; grid-template-columns:1fr 90px; gap:10px; }
+    button { margin-top:14px; border:0; border-radius:9px; padding:12px 16px; background:var(--green); color:white; font-weight:800; cursor:pointer; }
+    button:disabled { opacity:.55; cursor:wait; }
+    #status { min-height:22px; margin:12px 2px 0; color:#6d6250; font-size:14px; }
+    .content { padding:24px; }
+    .summary { border-right:4px solid var(--gold); padding:8px 14px; font-size:18px; line-height:1.7; }
+    .segment { border-bottom:1px solid #ebe4d3; padding:15px 4px; }
+    .segment:last-child { border-bottom:0; }
+    .role { display:inline-block; margin-left:8px; font-size:12px; border-radius:999px; padding:4px 8px; background:#eee6d2; color:#625736; }
+    .segment h3 { display:inline; font-size:17px; margin:0; }
+    .segment p { line-height:1.8; margin:8px 0 0; }
+    .empty { text-align:center; color:#807560; padding:60px 20px; }
+    .section-title { color:var(--green); margin-top:24px; }
+    .remember { margin:0; padding-right:22px; line-height:1.9; }
+    .quiz { display:grid; gap:10px; }
+    .quiz details { border:1px solid var(--line); border-radius:10px; padding:11px 13px; background:#fff; }
+    details summary { cursor:pointer; font-weight:700; }
+    details p { line-height:1.7; }
+    .error { color:#9b2e2e; background:#fff1f1; border:1px solid #efcccc; border-radius:9px; padding:12px; }
+    @media (max-width:760px) { main { grid-template-columns:1fr; } .controls { position:static; } header div { padding:14px 18px; } }
+  </style>
+</head>
+<body>
+  <header><div><h1>מורה לגמרא</h1><span id="health">בודק שרת...</span></div></header>
+  <main>
+    <aside class="panel controls">
+      <label for="tractate">מסכת</label>
+      <select id="tractate"></select>
+      <div class="row">
+        <div><label for="daf">דף</label><input id="daf" type="number" min="2" value="2"></div>
+        <div><label for="side">צד</label><select id="side"><option value="a">א</option><option value="b">ב</option></select></div>
+      </div>
+      <label for="questions">שאלות לתלמיד (אופציונלי)</label>
+      <textarea id="questions" placeholder="הקלידו שאלות שתרצו להוסיף להסבר"></textarea>
+      <label for="image">תמונה (אופציונלי)</label>
+      <input id="image" type="file" accept="image/jpeg,image/png,image/webp">
+      <button id="explain">הסבר את הדף</button>
+      <div id="status"></div>
+    </aside>
+    <section class="panel content" id="result"><div class="empty">בחרו מסכת ודף לקבלת הסבר</div></section>
+  </main>
+  <script>
+    const tractate = document.querySelector('#tractate');
+    const daf = document.querySelector('#daf');
+    const side = document.querySelector('#side');
+    const questions = document.querySelector('#questions');
+    const imageInput = document.querySelector('#image');
+    const button = document.querySelector('#explain');
+    const status = document.querySelector('#status');
+    const result = document.querySelector('#result');
+
+    const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#039;' }[c]));
+    const roleNames = { question:'קושיה', answer:'תירוץ', proof:'ראיה', machloket:'מחלוקת', halacha:'הלכה', explain:'הסבר' };
+
+    async function loadHealth() {
+      try {
+        const r = await fetch('/api/health');
+        const d = await r.json();
+        document.querySelector('#health').textContent = d.hasKey ? 'שרת מחובר' : 'חסר מפתח API';
+      } catch (_) { document.querySelector('#health').textContent = 'שרת לא זמין'; }
+    }
+
+    async function loadTractates() {
+      const r = await fetch('/api/tractates');
+      const data = await r.json();
+      tractate.innerHTML = data.map(t => `<option value="${t.en}" data-max="${t.max}">${t.he}</option>`).join('');
+      updateMax();
+    }
+
+    function updateMax() {
+      const option = tractate.selectedOptions[0];
+      daf.max = option.dataset.max;
+      if (+daf.value > +daf.max) daf.value = daf.max;
+    }
+
+    tractate.addEventListener('change', updateMax);
+
+    function fileToDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      });
+    }
+
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      status.textContent = 'טוען את הדף ומפיק הסבר...';
+      result.innerHTML = '<div class="empty">מעבד את הסוגיא</div>';
+      try {
+        let image;
+        if (imageInput.files[0]) image = await fileToDataUrl(imageInput.files[0]);
+        const r = await fetch('/api/explain', {
+          method:'POST',
+          headers:{ 'content-type':'application/json' },
+          body:JSON.stringify({ m:tractate.value, d:+daf.value, a:side.value, questions:questions.value, image })
+        });
+        const d = await r.json();
+        if (!r.ok) throw d.error;
+        render(d);
+        status.textContent = d.cached ? 'הסבר טעון מהמטמון' : 'ההסבר מוכן';
+      } catch (e) {
+        status.textContent = '';
+        result.innerHTML = `<div class="error"><strong>${escapeHtml(e.message || e)}</strong><br>${escapeHtml(e.hint || '')}<br><small>${escapeHtml(e.requestId || '')}</small></div>`;
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    function render(d) {
+      const explain = d.explain;
+      const segments = (explain.segments || []).map(s => `
+        <article class="segment">
+          <span class="role">${escapeHtml(roleNames[s.role] || s.role || 'הסבר')}</span>
+          <h3>${escapeHtml(s.key || '')}</h3>
+          <p>${escapeHtml(s.explain || '').replace(/\*\*(.*?)\*\*/g,'<strong>$1</strong>')}</p>
+        </article>`).join('');
+      const remember = (explain.remember || []).map(x => `<li>${escapeHtml(x)}</li>`).join('');
+      const quiz = (explain.quiz || []).map(x => `<details><summary>${escapeHtml(x.q)}</summary><p>${escapeHtml(x.a)}</p></details>`).join('');
+      result.innerHTML = `
+        <div class="summary">${escapeHtml(explain.summary || '')}</div>
+        ${segments}
+        ${remember ? `<h2 class="section-title">נקודות לזכירה</h2><ul class="remember">${remember}</ul>` : ''}
+        ${quiz ? `<h2 class="section-title">בדיקה עצמית</h2><div class="quiz">${quiz}</div>` : ''}
+        ${explain.answers ? `<h2 class="section-title">תשובות לשאלות</h2><p>${escapeHtml(explain.answers)}</p>` : ''}
+      `;
+    }
+
+    loadTractates();
+    loadHealth();
+  </script>
+</body>
+</html>
